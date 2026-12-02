@@ -881,11 +881,32 @@ class TestRules:
 
     def test_modal_verb_rule_low(self):
         # V14: Modalverb nur per Regel, Schwere low (kein Fehlalarm high/critical)
-        issues = aqs.check_rules({"text": "Das System soll beim Start 2 s lang piepen.", "normative": True}, {}, {})
-        assert [i.category for i in issues] == ["ModalVerb"]
-        assert issues[0].severity == "low"
+        for verb in ("sollte", "kann"):
+            issues = aqs.check_rules(
+                {"text": f"Das System {verb} beim Start 2 s lang piepen.", "normative": True}, {}, {})
+            assert [i.category for i in issues] == ["ModalVerb"], verb
+            assert issues[0].severity == "low"
+            assert "Verbindlichkeit klären" in issues[0].suggestion
+            assert "muss" not in issues[0].suggestion
         assert _rules("Das System muss beim Start 2 s lang piepen.") == []
-        assert _rules("Das System soll beim Start 2 s lang piepen.", normative=False) == []
+        assert _rules("Das System sollte beim Start 2 s lang piepen.", normative=False) == []
+
+    def test_soll_is_binding(self):
+        # „soll“ ist verbindlich und richtig: kein Befund, auch nicht zusammen mit „kann“
+        for text in (
+            "Das System soll beim Start 2 s lang piepen.",
+            "Die Pumpen sollen beim Start 2 s lang laufen.",
+            "Das System soll beim Start 2 s lang piepen, damit man es hören kann.",
+        ):
+            assert _rules(text) == [], text
+
+    def test_modal_typo_does_not_recommend_muss(self):
+        issues = aqs.check_rules({"text": "Die Software sol beim Start piepen.", "normative": True}, {}, {})
+        assert [i.suggestion for i in issues] == ["'sol' korrigieren."]
+
+    def test_user_prompt_does_not_call_normative_muss(self):
+        prompt = aqs.PromptBuilder().build_user_prompt({"uid": "SYS001", "text": "Text", "normative": True}, {})
+        assert "Normativ: ja\n" in prompt
 
     def test_modal_typo(self):
         # V22: „sol“ statt „soll“, „mus“ statt „muss“ ist ausgenommen (echtes Wort „Mus“), „müsen“ erkannt
@@ -1130,8 +1151,8 @@ class TestSameSpot:
         assert [k.description for k in kept] == ["„Beiwerte“ sind nicht definiert."]
 
     def test_modal_rule_does_not_filter(self):
-        rules = [self._i(aqs.RULE_PREFIX + "Normative Anforderung ohne verbindliches Modalverb: 'soll'", "ModalVerb")]
-        ai = [self._i("„Die Software soll regelmäßig laufen“: Häufigkeit fehlt.")]
+        rules = [self._i(aqs.RULE_PREFIX + "Normative Anforderung ohne verbindliches Modalverb: 'sollte'", "ModalVerb")]
+        ai = [self._i("„Die Software sollte regelmäßig laufen“: Häufigkeit fehlt.")]
         assert aqs.drop_same_spot(ai, rules) == ai
 
 

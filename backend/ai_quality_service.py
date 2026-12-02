@@ -708,7 +708,7 @@ Gib NUR das JSON zurück, keinerlei Markdown-Formatierung oder Erklärungstext.\
         lines = [
             f"UID: {uid}",
             f"Dokument: {doc_prefix}",
-            f"Normativ: {'ja (muss-Anforderung)' if normative else 'nein (informativ)'}",
+            f"Normativ: {'ja' if normative else 'nein (informativ)'}",
             f"Links: {len(links)} ({'keine' if not links else ', '.join(str(l) for l in links[:5])})",
         ]
         if custom_info:
@@ -748,9 +748,10 @@ AMBIGUOUS_CONJUNCTIONS = ("bzw.", "beziehungsweise", "und/oder")
 SOLUTION_VERBS = ("verwenden", "verwendet", "einsetzen", "eingesetzt", "nutzen", "genutzt", "benutzen", "benutzt",
                   "implementieren", "implementiert", "einbauen", "eingebaut")
 MODAL_VERBS = ("soll", "sollen", "sollte", "sollten", "muss", "müssen", "darf", "dürfen", "kann", "können")
-WEAK_MODAL_VERBS = ("soll", "sollen", "sollte", "sollten", "kann", "können", "könnte", "könnten",
+WEAK_MODAL_VERBS = ("sollte", "sollten", "kann", "können", "könnte", "könnten",
                     "should", "may", "might", "could")
-STRONG_MODAL_VERBS = ("muss", "müssen", "darf", "dürfen", "shall", "must")
+# „soll“ ist verbindlich und richtig, „muss“ wird nicht pauschal empfohlen
+STRONG_MODAL_VERBS = ("soll", "sollen", "muss", "müssen", "darf", "dürfen", "shall", "must")
 
 # V22: Tippfehler beim Modalverb. Nur geprüft, wenn der Text gar kein Modalverb enthält; echte Wörter mit einem
 # Buchstaben Abstand („voll“, „Zoll“, „toll“, „Kuss“ …) sind ausgenommen.
@@ -933,8 +934,8 @@ def check_rules(item: Dict[str, Any], profile: Dict[str, Any], context: Dict[str
                        "oder die Anforderung begründet als abgeleitet (derived) kennzeichnen.",
         ))
 
-    # V14: Modalverb nur per Regel, die KI wird darauf nicht hingewiesen. Schwere "low" (Stil), damit
-    # Korpora mit durchgehend „soll“ keine Fehlalarme high/critical erzeugen. Erkennt nur die eindeutigen
+    # V14: Modalverb nur per Regel, die KI wird darauf nicht hingewiesen. Schwere "low" (Stil), kein Fehlalarm
+    # high/critical. „soll“ zählt als verbindlich und wird nicht gemeldet. Erkennt nur die eindeutigen
     # Fälle (schwaches Modalverb ohne verbindliches im selben Text).
     weak = _find_words(text, WEAK_MODAL_VERBS)
     strong = _find_words(text, STRONG_MODAL_VERBS)
@@ -944,7 +945,7 @@ def check_rules(item: Dict[str, Any], profile: Dict[str, Any], context: Dict[str
             severity="low",
             description=RULE_PREFIX + "Normative Anforderung ohne verbindliches Modalverb: "
                         + ", ".join(f"'{w}'" for w in weak),
-            suggestion="Verbindlich formulieren mit 'muss' bzw. 'darf nicht'.",
+            suggestion="Verbindlichkeit klären: Ist die Anforderung verpflichtend oder nur eine Empfehlung bzw. Möglichkeit?",
         ))
     elif normative and not weak and not strong and _modal_typo(text):
         # V22: kein Modalverb, aber ein vertipptes („sol“, „müsen“). Fehlt das Modalverb ganz, meldet die Regel
@@ -954,7 +955,7 @@ def check_rules(item: Dict[str, Any], profile: Dict[str, Any], context: Dict[str
             category="ModalVerb",
             severity="low",
             description=RULE_PREFIX + f"Modalverb vermutlich vertippt: '{typo[0]}' (gemeint '{typo[1]}'?)",
-            suggestion=f"'{typo[0]}' korrigieren; verbindlich mit 'muss' bzw. 'darf nicht'.",
+            suggestion=f"'{typo[0]}' korrigieren.",
         ))
 
     missing = context.get("missing_attributes") or []
@@ -1126,7 +1127,7 @@ def verify_issues(provider: "LlmProvider", text: str, issues: List[AiQualityIssu
 
 def drop_same_spot(ai_issues: List[AiQualityIssue], rule_issues: List[AiQualityIssue]) -> List[AiQualityIssue]:
     """V17: Entfernt KI-Befunde zu einer Textstelle, die eine Regel schon gemeldet hat (gleiches zitiertes
-    Wort). Die Modalverb-Regel zählt nicht mit, sonst fiele jeder Befund weg, der einen Satz mit „soll“ zitiert."""
+    Wort). Die Modalverb-Regel zählt nicht mit, sonst fiele jeder Befund weg, der einen Satz mit „sollte“ zitiert."""
     spots = set()
     for i in rule_issues:
         if (i.category or "") != "ModalVerb":
